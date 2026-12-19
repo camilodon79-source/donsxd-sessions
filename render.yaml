@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: donsxd-sessions
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_ID
+        sync: false
+      - key: CHANNEL_ID
+        sync: false
+      - key: SSID
+        sync: false
+      - key: AUTO_USERS
+        sync: false
+      - key: SECRET_KEY
+        sync: false
