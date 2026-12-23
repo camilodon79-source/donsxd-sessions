@@ -139,24 +139,33 @@ class Engine:
 
     # ------------------------------------------------------------------ scan
     async def _scan_all(self):
-        sem = asyncio.Semaphore(7)
-        res = {}
+        """1) payout de toutes les paires (rapide)  2) bougies des meilleures seulement, une par une."""
+        res, pays = {}, {}
+        for a in C.PAIRS:
+            try:
+                pays[a] = await self.pocket.payout(a)
+            except Exception:
+                pays[a] = None
+        ok = [a for a in C.PAIRS if pays[a] is None or pays[a] >= C.MIN_PAYOUT]
+        ok.sort(key=lambda a: -(pays[a] or 0))
+        top = ok[:getattr(C, "SCAN_TOP", 6)]
+        for a in C.PAIRS:
+            if a not in top:
+                p = pays[a]
+                why = f"payout {p:.0f} % trop bas" if p is not None and p < C.MIN_PAYOUT else "hors des meilleurs payouts"
+                res[a] = ({"ok": False, "score": 0, "edge": 0, "confl": 0, "direction": None, "conf": [why]}, None)
+        sem = asyncio.Semaphore(1)  # la lib Pocket s'embrouille si les demandes sont simultanées
 
         async def one(asset):
             async with sem:
                 try:
                     cs = await self.pocket.candles(asset, C.CANDLES)
                     cs = [c for c in cs if c["t"] + 60 <= time.time()]
-                    r = analyse(cs)
-                    if r["ok"] and C.MIN_PAYOUT:  # payout vérifié seulement pour les candidates (scan rapide)
-                        p = await self.pocket.payout(asset)
-                        if p is not None and p < C.MIN_PAYOUT:
-                            r = {"ok": False, "score": 0, "edge": 0, "confl": 0, "direction": None, "conf": [f"payout {p:.0f} %"]}
-                    res[asset] = (r, None)
+                    res[asset] = (analyse(cs), None)
                 except Exception as e:
                     res[asset] = (None, f"{type(e).__name__}: {str(e) or 'délai dépassé'}")
 
-        await asyncio.gather(*[one(a) for a in C.PAIRS])
+        await asyncio.gather(*[one(a) for a in top])
         return res
 
     async def _find(self, thr):
@@ -296,5 +305,4 @@ class Engine:
             parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
         try:
             return await asyncio.wait_for(self.pending, 900)
-        except asyncio.TimeoutError:
-            return None
+        except asyncio.Timeo
